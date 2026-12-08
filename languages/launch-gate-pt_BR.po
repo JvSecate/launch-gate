@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Launch Gate 0.1.0\n"
+"Project-Id-Version: Launch Gate 0.1.1\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -50,6 +50,15 @@ msgstr "Usada no modo \"Em breve\". Precisa estar publicada. Monte no editor de 
 
 msgid "Blocked purchase message"
 msgstr "Mensagem de compra bloqueada"
+
+msgid "Response status"
+msgstr "Status da resposta"
+
+msgid "200 + noindex (cacheable, recommended)"
+msgstr "200 + noindex (pode ficar em cache, recomendado)"
+
+msgid "503 Service Unavailable (never cached by Cloudflare)"
+msgstr "503 Indisponível (nunca fica em cache no Cloudflare)"
 
 msgid "Retry-After (seconds)"
 msgstr "Retry-After (segundos)"
