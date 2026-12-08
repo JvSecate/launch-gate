@@ -1,0 +1,59 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Launch Gate 0.1.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: pt_BR\n"
+
+msgid "Off (store open)"
+msgstr "Desligado (loja aberta)"
+
+msgid "Coming soon (visitors see the pre-launch page)"
+msgstr "Em breve (visitantes veem a página de pré-lançamento)"
+
+msgid "Admin-only purchases (site visible, only administrators can buy)"
+msgstr "Compras só para administradores (site visível, apenas administradores compram)"
+
+msgid "Purchases are not available yet."
+msgstr "As compras ainda não estão disponíveis."
+
+msgid "Our new store is coming soon."
+msgstr "Nossa nova loja chega em breve."
+
+msgid "Store closed: visitors see the pre-launch page"
+msgstr "Loja fechada: visitantes veem a página de pré-lançamento"
+
+msgid "Purchases: administrators only"
+msgstr "Compras: somente administradores"
+
+msgid "Launch Gate"
+msgstr "Launch Gate"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Set by the LAUNCH_GATE_MODE constant in wp-config. It overrides this setting."
+msgstr "Definido pela constante LAUNCH_GATE_MODE no wp-config. Ela substitui esta configuração."
+
+msgid "Administrators and shop managers always keep full access. Sign in at wp-login.php."
+msgstr "Administradores e gerentes da loja sempre mantêm acesso total. Entre em wp-login.php."
+
+msgid "Pre-launch page"
+msgstr "Página de pré-lançamento"
+
+msgid "— Built-in simple message —"
+msgstr "— Mensagem simples embutida —"
+
+msgid "Used in \"Coming soon\" mode. Must be published. Build it with the block editor."
+msgstr "Usada no modo \"Em breve\". Precisa estar publicada. Monte no editor de blocos."
+
+msgid "Blocked purchase message"
+msgstr "Mensagem de compra bloqueada"
+
+msgid "Retry-After (seconds)"
+msgstr "Retry-After (segundos)"
+
+msgid "Sent to search engines with the 503 status."
+msgstr "Enviado aos buscadores com o status 503."
+

@@ -1,0 +1,58 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Launch Gate 0.1.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Off (store open)"
+msgstr ""
+
+msgid "Coming soon (visitors see the pre-launch page)"
+msgstr ""
+
+msgid "Admin-only purchases (site visible, only administrators can buy)"
+msgstr ""
+
+msgid "Purchases are not available yet."
+msgstr ""
+
+msgid "Our new store is coming soon."
+msgstr ""
+
+msgid "Store closed: visitors see the pre-launch page"
+msgstr ""
+
+msgid "Purchases: administrators only"
+msgstr ""
+
+msgid "Launch Gate"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Set by the LAUNCH_GATE_MODE constant in wp-config. It overrides this setting."
+msgstr ""
+
+msgid "Administrators and shop managers always keep full access. Sign in at wp-login.php."
+msgstr ""
+
+msgid "Pre-launch page"
+msgstr ""
+
+msgid "— Built-in simple message —"
+msgstr ""
+
+msgid "Used in \"Coming soon\" mode. Must be published. Build it with the block editor."
+msgstr ""
+
+msgid "Blocked purchase message"
+msgstr ""
+
+msgid "Retry-After (seconds)"
+msgstr ""
+
+msgid "Sent to search engines with the 503 status."
+msgstr ""
+
