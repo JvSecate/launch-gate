@@ -5,9 +5,10 @@ One switch to close a WooCommerce store, before launch or for temporary maintena
 ## How it works
 
 - **Store open**: nothing is blocked.
+
 - **Store closed**: visitors see the closed page on every front-end URL (HTTP 200, `noindex`, cacheable). Cart, checkout and payments are blocked for them.
 
-Administrators and shop managers always see the real store, can sign in at `wp-login.php` and can buy.
+The store is **closed by default**, also on a fresh install, until someone opens it. Administrators and shop managers always see the real store, can sign in at `wp-login.php` and can buy.
 
 ## Where to set it
 

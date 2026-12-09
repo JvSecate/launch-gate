@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Launch Gate
  * Description: Closes the store with one switch. While closed, visitors see a chosen page; administrators keep full access and can buy. Also usable for temporary maintenance.
- * Version: 0.1.1
+ * Version: 0.1.2
  * Author: Jv Secate
  * Text Domain: launch-gate
  * Domain Path: /languages
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LAUNCH_GATE_VERSION', '0.1.1' );
+define( 'LAUNCH_GATE_VERSION', '0.1.2' );
 define( 'LAUNCH_GATE_OPTION', 'launch_gate' );
 
 /* ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ function launch_gate_settings() {
 	return wp_parse_args(
 		$saved,
 		array(
-			'closed'         => 0,
+			'closed'         => 1,
 			'page_id'        => 0,
 			'blocked_notice' => '',
 		)
@@ -90,6 +90,16 @@ function launch_gate_sync_woocommerce( $closed ) {
 		update_option( 'woocommerce_store_pages_only', 'no' );
 	}
 }
+
+// Closed by default: until the setting is saved once, the store is closed. Save that default and sync WooCommerce.
+add_action(
+	'admin_init',
+	function () {
+		if ( false === get_option( LAUNCH_GATE_OPTION ) ) {
+			launch_gate_set_closed( true );
+		}
+	}
+);
 
 add_action(
 	'init',
