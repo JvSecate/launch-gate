@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Launch Gate
- * Description: Closes the store before launch. Shows a chosen page to visitors while administrators keep full access, or only blocks purchases by non-administrators (for testing on staging).
- * Version: 0.1.0
+ * Description: Closes the store with one switch. While closed, visitors see a chosen page; administrators keep full access and can buy. Also usable for temporary maintenance.
+ * Version: 0.1.1
  * Author: Jv Secate
  * Text Domain: launch-gate
  * Domain Path: /languages
@@ -14,51 +14,34 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LAUNCH_GATE_VERSION', '0.1.0' );
+define( 'LAUNCH_GATE_VERSION', '0.1.1' );
 define( 'LAUNCH_GATE_OPTION', 'launch_gate' );
 
-/**
- * Modes:
- * - off:             nothing is blocked.
- * - coming_soon:     visitors see the chosen page (HTTP 503, noindex). Purchases are blocked for them.
- * - admin_purchases: site is visible to everyone, only administrators can buy.
- *
- * The LAUNCH_GATE_MODE constant (wp-config) overrides the saved mode.
- */
-function launch_gate_modes() {
-	return array(
-		'off'             => __( 'Off (store open)', 'launch-gate' ),
-		'coming_soon'     => __( 'Coming soon (visitors see the pre-launch page)', 'launch-gate' ),
-		'admin_purchases' => __( 'Admin-only purchases (site visible, only administrators can buy)', 'launch-gate' ),
-	);
-}
+/* ---------------------------------------------------------------------------
+ * Settings
+ * ------------------------------------------------------------------------ */
 
 function launch_gate_settings() {
 	$saved = get_option( LAUNCH_GATE_OPTION, array() );
 	$saved = is_array( $saved ) ? $saved : array();
 
+	// Migrate the old "mode" setting: only "coming_soon" was a closed store.
+	if ( ! array_key_exists( 'closed', $saved ) && isset( $saved['mode'] ) ) {
+		$saved['closed'] = 'coming_soon' === $saved['mode'] ? 1 : 0;
+	}
+
 	return wp_parse_args(
 		$saved,
 		array(
-			'mode'           => 'off',
+			'closed'         => 0,
 			'page_id'        => 0,
 			'blocked_notice' => '',
-			'retry_after'    => 3600,
 		)
 	);
 }
 
-function launch_gate_mode_is_locked() {
-	return defined( 'LAUNCH_GATE_MODE' ) && array_key_exists( (string) LAUNCH_GATE_MODE, launch_gate_modes() );
-}
-
-function launch_gate_mode() {
-	if ( launch_gate_mode_is_locked() ) {
-		return (string) LAUNCH_GATE_MODE;
-	}
-	$mode = launch_gate_settings()['mode'];
-
-	return array_key_exists( $mode, launch_gate_modes() ) ? $mode : 'off';
+function launch_gate_is_closed() {
+	return (bool) launch_gate_settings()['closed'];
 }
 
 /**
@@ -74,17 +57,38 @@ function launch_gate_user_can_bypass() {
 }
 
 function launch_gate_blocks_purchases() {
-	return 'off' !== launch_gate_mode() && ! launch_gate_user_can_bypass();
+	return launch_gate_is_closed() && ! launch_gate_user_can_bypass();
 }
 
 function launch_gate_is_closed_for_visitor() {
-	return 'coming_soon' === launch_gate_mode() && ! launch_gate_user_can_bypass();
+	return launch_gate_blocks_purchases();
 }
 
 function launch_gate_blocked_notice() {
 	$text = trim( (string) launch_gate_settings()['blocked_notice'] );
 
-	return '' !== $text ? $text : __( 'Purchases are not available yet.', 'launch-gate' );
+	return '' !== $text ? $text : __( 'The store is closed. Purchases are not available right now.', 'launch-gate' );
+}
+
+/**
+ * Open or close the store and keep WooCommerce's "Coming soon" site visibility in step.
+ */
+function launch_gate_set_closed( $closed ) {
+	$settings           = launch_gate_settings();
+	$settings['closed'] = $closed ? 1 : 0;
+	unset( $settings['mode'] );
+	update_option( LAUNCH_GATE_OPTION, $settings );
+	launch_gate_sync_woocommerce( (bool) $closed );
+}
+
+function launch_gate_sync_woocommerce( $closed ) {
+	if ( ! class_exists( 'WooCommerce' ) ) {
+		return;
+	}
+	update_option( 'woocommerce_coming_soon', $closed ? 'yes' : 'no' );
+	if ( $closed ) {
+		update_option( 'woocommerce_store_pages_only', 'no' );
+	}
 }
 
 add_action(
@@ -95,17 +99,30 @@ add_action(
 );
 
 /* ---------------------------------------------------------------------------
- * Pre-launch page
+ * Closed page
  * ------------------------------------------------------------------------ */
 
+/**
+ * The page shown while closed: the one chosen in settings, otherwise the published
+ * page with the slug "loja-fechada" or "store-closed".
+ */
 function launch_gate_page_id() {
 	$page_id = absint( launch_gate_settings()['page_id'] );
+	if ( $page_id && 'publish' === get_post_status( $page_id ) ) {
+		return $page_id;
+	}
+	foreach ( array( 'loja-fechada', 'store-closed' ) as $slug ) {
+		$page = get_page_by_path( $slug );
+		if ( $page && 'publish' === $page->post_status ) {
+			return (int) $page->ID;
+		}
+	}
 
-	return $page_id && 'publish' === get_post_status( $page_id ) ? $page_id : 0;
+	return 0;
 }
 
 /**
- * Query vars that must keep working while closed (webhooks, REST, AJAX, robots, feeds of the system).
+ * Requests that must keep working while closed (webhooks, REST, AJAX, robots, sitemaps).
  */
 function launch_gate_request_is_exempt( $query_vars ) {
 	foreach ( array( 'rest_route', 'wc-api', 'wc-ajax', 'robots', 'sitemap', 'sitemap-stylesheet', 'favicon' ) as $key ) {
@@ -117,7 +134,7 @@ function launch_gate_request_is_exempt( $query_vars ) {
 	return (bool) apply_filters( 'launch_gate_request_is_exempt', false, $query_vars );
 }
 
-// Serve the chosen page on every front-end URL while closed. The URL does not change.
+// Serve the closed page on every front-end URL. The URL does not change.
 add_filter(
 	'request',
 	function ( $query_vars ) {
@@ -143,16 +160,19 @@ add_action(
 		if ( ! launch_gate_page_id() ) {
 			launch_gate_render_fallback();
 		}
-		$retry = max( 60, absint( launch_gate_settings()['retry_after'] ) );
-		status_header( 503 );
-		nocache_headers();
-		header( 'Retry-After: ' . $retry );
+		// HTTP 200 with noindex so the page can be cached.
+		status_header( 200 );
 		header( 'X-Robots-Tag: noindex, nofollow' );
-		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
-			define( 'DONOTCACHEPAGE', true );
-		}
 	},
 	0
+);
+
+// WooCommerce's own "Coming soon" screen stays out of the way: this plugin serves the closed page.
+add_filter(
+	'woocommerce_coming_soon_exclude',
+	function ( $exclude ) {
+		return launch_gate_is_closed_for_visitor() ? true : $exclude;
+	}
 );
 
 add_filter(
@@ -180,12 +200,10 @@ add_filter(
 );
 
 /**
- * Minimal page when no pre-launch page is chosen (or it is not published).
+ * Minimal page when no closed page exists.
  */
 function launch_gate_render_fallback() {
-	status_header( 503 );
-	nocache_headers();
-	header( 'Retry-After: ' . max( 60, absint( launch_gate_settings()['retry_after'] ) ) );
+	status_header( 200 );
 	header( 'X-Robots-Tag: noindex, nofollow' );
 	header( 'Content-Type: text/html; charset=' . get_bloginfo( 'charset' ) );
 	printf(
@@ -193,7 +211,7 @@ function launch_gate_render_fallback() {
 		esc_attr( get_bloginfo( 'language' ) ),
 		esc_attr( get_bloginfo( 'charset' ) ),
 		esc_html( get_bloginfo( 'name' ) ),
-		esc_html__( 'Our new store is coming soon.', 'launch-gate' )
+		esc_html__( 'The store is closed for now. Please come back soon.', 'launch-gate' )
 	);
 	exit;
 }
@@ -251,19 +269,6 @@ add_filter(
 	PHP_INT_MAX
 );
 
-// Notice on cart and checkout pages.
-add_action(
-	'wp',
-	function () {
-		if ( ! function_exists( 'is_cart' ) || ! launch_gate_blocks_purchases() ) {
-			return;
-		}
-		if ( ( is_cart() || is_checkout() ) && ! is_admin() && function_exists( 'wc_add_notice' ) && ! wc_has_notice( launch_gate_blocked_notice(), 'error' ) ) {
-			wc_add_notice( launch_gate_blocked_notice(), 'error' );
-		}
-	}
-);
-
 // Block Store API cart and checkout writes (block-based cart and checkout).
 add_filter(
 	'rest_pre_dispatch',
@@ -282,36 +287,81 @@ add_filter(
 );
 
 /* ---------------------------------------------------------------------------
- * Admin bar indicator
+ * Admin bar: status and quick switch
  * ------------------------------------------------------------------------ */
 
 add_action(
 	'admin_bar_menu',
 	function ( $bar ) {
-		$mode = launch_gate_mode();
-		if ( 'off' === $mode || ! launch_gate_user_can_bypass() ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+		$closed = launch_gate_is_closed();
 		$bar->add_node(
 			array(
 				'id'    => 'launch-gate',
-				'title' => 'coming_soon' === $mode ? __( 'Store closed: visitors see the pre-launch page', 'launch-gate' ) : __( 'Purchases: administrators only', 'launch-gate' ),
-				'href'  => admin_url( 'options-general.php?page=launch-gate' ),
+				'title' => $closed ? __( 'Store closed', 'launch-gate' ) : __( 'Store open', 'launch-gate' ),
+				'href'  => admin_url( 'admin.php?page=launch-gate' ),
+				'meta'  => array( 'class' => $closed ? 'launch-gate-bar-closed' : 'launch-gate-bar-open' ),
+			)
+		);
+		$bar->add_node(
+			array(
+				'parent' => 'launch-gate',
+				'id'     => 'launch-gate-toggle',
+				'title'  => $closed ? __( 'Open the store', 'launch-gate' ) : __( 'Close the store', 'launch-gate' ),
+				'href'   => wp_nonce_url( admin_url( 'admin-post.php?action=launch_gate_toggle' ), 'launch_gate_toggle' ),
 			)
 		);
 	},
 	100
 );
 
+add_action(
+	'admin_post_launch_gate_toggle',
+	function () {
+		check_admin_referer( 'launch_gate_toggle' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'launch-gate' ), '', array( 'response' => 403 ) );
+		}
+		launch_gate_set_closed( ! launch_gate_is_closed() );
+		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=launch-gate' ) );
+		exit;
+	}
+);
+
+add_action(
+	'wp_head',
+	function () {
+		if ( is_admin_bar_showing() && launch_gate_is_closed() ) {
+			echo '<style>#wp-admin-bar-launch-gate>.ab-item{background:#b32d2e!important;color:#fff!important}</style>';
+		}
+	}
+);
+add_action(
+	'admin_head',
+	function () {
+		if ( launch_gate_is_closed() ) {
+			echo '<style>#wp-admin-bar-launch-gate>.ab-item{background:#b32d2e!important;color:#fff!important}</style>';
+		}
+	}
+);
+
 /* ---------------------------------------------------------------------------
- * Settings page
+ * Dashboard widget and settings page
  * ------------------------------------------------------------------------ */
 
 add_action(
 	'admin_menu',
 	function () {
-		add_options_page( __( 'Launch Gate', 'launch-gate' ), __( 'Launch Gate', 'launch-gate' ), 'manage_options', 'launch-gate', 'launch_gate_render_settings' );
-	}
+		$capability = 'manage_options';
+		if ( class_exists( 'WooCommerce' ) ) {
+			add_submenu_page( 'woocommerce', __( 'Launch Gate', 'launch-gate' ), __( 'Launch Gate', 'launch-gate' ), $capability, 'launch-gate', 'launch_gate_render_settings' );
+		} else {
+			add_options_page( __( 'Launch Gate', 'launch-gate' ), __( 'Launch Gate', 'launch-gate' ), $capability, 'launch-gate', 'launch_gate_render_settings' );
+		}
+	},
+	99
 );
 
 add_action(
@@ -322,14 +372,14 @@ add_action(
 			LAUNCH_GATE_OPTION,
 			array(
 				'sanitize_callback' => function ( $input ) {
-					$input = is_array( $input ) ? $input : array();
-					$mode  = isset( $input['mode'] ) ? sanitize_key( $input['mode'] ) : 'off';
+					$input  = is_array( $input ) ? $input : array();
+					$closed = ! empty( $input['closed'] ) ? 1 : 0;
+					launch_gate_sync_woocommerce( (bool) $closed );
 
 					return array(
-						'mode'           => array_key_exists( $mode, launch_gate_modes() ) ? $mode : 'off',
+						'closed'         => $closed,
 						'page_id'        => isset( $input['page_id'] ) ? absint( $input['page_id'] ) : 0,
 						'blocked_notice' => isset( $input['blocked_notice'] ) ? sanitize_text_field( $input['blocked_notice'] ) : '',
-						'retry_after'    => isset( $input['retry_after'] ) ? max( 60, absint( $input['retry_after'] ) ) : 3600,
 					);
 				},
 			)
@@ -342,8 +392,8 @@ function launch_gate_render_settings() {
 		return;
 	}
 	$settings = launch_gate_settings();
-	$locked   = launch_gate_mode_is_locked();
 	$name     = LAUNCH_GATE_OPTION;
+	$auto     = launch_gate_page_id();
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'Launch Gate', 'launch-gate' ); ?></h1>
@@ -351,24 +401,20 @@ function launch_gate_render_settings() {
 			<?php settings_fields( 'launch_gate' ); ?>
 			<table class="form-table" role="presentation">
 				<tr>
-					<th scope="row"><label for="launch-gate-mode"><?php esc_html_e( 'Mode', 'launch-gate' ); ?></label></th>
+					<th scope="row"><?php esc_html_e( 'Store status', 'launch-gate' ); ?></th>
 					<td>
-						<?php if ( $locked ) : ?>
-							<p><strong><?php echo esc_html( launch_gate_modes()[ launch_gate_mode() ] ); ?></strong></p>
-							<p class="description"><?php esc_html_e( 'Set by the LAUNCH_GATE_MODE constant in wp-config. It overrides this setting.', 'launch-gate' ); ?></p>
-							<input type="hidden" name="<?php echo esc_attr( $name ); ?>[mode]" value="<?php echo esc_attr( $settings['mode'] ); ?>">
-						<?php else : ?>
-							<select id="launch-gate-mode" name="<?php echo esc_attr( $name ); ?>[mode]">
-								<?php foreach ( launch_gate_modes() as $value => $label ) : ?>
-									<option value="<?php echo esc_attr( $value ); ?>" <?php selected( $settings['mode'], $value ); ?>><?php echo esc_html( $label ); ?></option>
-								<?php endforeach; ?>
-							</select>
+						<label>
+							<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[closed]" value="1" <?php checked( ! empty( $settings['closed'] ) ); ?>>
+							<strong><?php esc_html_e( 'Store closed', 'launch-gate' ); ?></strong>
+						</label>
+						<p class="description"><?php esc_html_e( 'While closed, visitors see the closed page on every address. Administrators and shop managers see the real store, can sign in at wp-login.php and can buy. Use it before launch or for temporary maintenance.', 'launch-gate' ); ?></p>
+						<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+							<p class="description"><?php esc_html_e( 'WooCommerce "Coming soon" site visibility is switched on and off together with this setting.', 'launch-gate' ); ?></p>
 						<?php endif; ?>
-						<p class="description"><?php esc_html_e( 'Administrators and shop managers always keep full access. Sign in at wp-login.php.', 'launch-gate' ); ?></p>
 					</td>
 				</tr>
 				<tr>
-					<th scope="row"><label for="launch-gate-page"><?php esc_html_e( 'Pre-launch page', 'launch-gate' ); ?></label></th>
+					<th scope="row"><label for="launch-gate-page"><?php esc_html_e( 'Closed page', 'launch-gate' ); ?></label></th>
 					<td>
 						<?php
 						wp_dropdown_pages(
@@ -376,25 +422,24 @@ function launch_gate_render_settings() {
 								'name'              => $name . '[page_id]',
 								'id'                => 'launch-gate-page',
 								'selected'          => absint( $settings['page_id'] ),
-								'show_option_none'  => __( '— Built-in simple message —', 'launch-gate' ),
+								'show_option_none'  => __( '— Automatic (page "Loja Fechada") —', 'launch-gate' ),
 								'option_none_value' => 0,
 							)
 						);
 						?>
-						<p class="description"><?php esc_html_e( 'Used in "Coming soon" mode. Must be published. Build it with the block editor.', 'launch-gate' ); ?></p>
+						<p class="description">
+							<?php
+							echo $auto
+								? esc_html( sprintf( /* translators: %s: page title */ __( 'Page in use now: %s.', 'launch-gate' ), get_the_title( $auto ) ) )
+								: esc_html__( 'No published page found. A simple built-in message is shown instead.', 'launch-gate' );
+							?>
+						</p>
 					</td>
 				</tr>
 				<tr>
 					<th scope="row"><label for="launch-gate-notice"><?php esc_html_e( 'Blocked purchase message', 'launch-gate' ); ?></label></th>
 					<td>
-						<input type="text" class="regular-text" id="launch-gate-notice" name="<?php echo esc_attr( $name ); ?>[blocked_notice]" value="<?php echo esc_attr( $settings['blocked_notice'] ); ?>" placeholder="<?php echo esc_attr__( 'Purchases are not available yet.', 'launch-gate' ); ?>">
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><label for="launch-gate-retry"><?php esc_html_e( 'Retry-After (seconds)', 'launch-gate' ); ?></label></th>
-					<td>
-						<input type="number" min="60" step="60" id="launch-gate-retry" name="<?php echo esc_attr( $name ); ?>[retry_after]" value="<?php echo esc_attr( absint( $settings['retry_after'] ) ); ?>">
-						<p class="description"><?php esc_html_e( 'Sent to search engines with the 503 status.', 'launch-gate' ); ?></p>
+						<input type="text" class="regular-text" id="launch-gate-notice" name="<?php echo esc_attr( $name ); ?>[blocked_notice]" value="<?php echo esc_attr( $settings['blocked_notice'] ); ?>" placeholder="<?php echo esc_attr__( 'The store is closed. Purchases are not available right now.', 'launch-gate' ); ?>">
 					</td>
 				</tr>
 			</table>

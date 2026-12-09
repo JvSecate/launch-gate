@@ -1,30 +1,34 @@
 # Launch Gate
 
-Closes a WooCommerce store before launch.
+One switch to close a WooCommerce store, before launch or for temporary maintenance.
 
-## Modes
+## How it works
 
-- **Off**: nothing is blocked.
-- **Coming soon**: visitors see a page you pick (built with the block editor) on every front-end URL. HTTP 503, `noindex`, no cache. Purchases are blocked for them.
-- **Admin-only purchases**: the site is visible to everyone. Only administrators and shop managers can add to cart, check out or pay.
+- **Store open**: nothing is blocked.
+- **Store closed**: visitors see the closed page on every front-end URL (HTTP 200, `noindex`, cacheable). Cart, checkout and payments are blocked for them.
 
-Administrators and shop managers always keep full access. Sign in at `wp-login.php`.
+Administrators and shop managers always see the real store, can sign in at `wp-login.php` and can buy.
 
-## Settings
+## Where to set it
 
-Settings > Launch Gate. To lock the mode per environment, define the constant in `wp-config.php`:
+- WooCommerce > Launch Gate (or Settings > Launch Gate without WooCommerce).
+- Admin bar: "Store open / Store closed" with a quick switch.
 
-```php
-define( 'LAUNCH_GATE_MODE', 'admin_purchases' ); // off | coming_soon | admin_purchases
-```
+## Closed page
+
+By default the published page with the slug `loja-fechada` or `store-closed`. Pick another page in the settings. If none exists, a simple built-in message is shown.
+
+## WooCommerce "Coming soon"
+
+Closing the store turns on WooCommerce's "Coming soon" site visibility. Opening turns it off. The plugin serves its own closed page instead of the WooCommerce one.
 
 ## Left open while closed
 
 REST API, `wc-api` (payment and ERP webhooks), `wc-ajax`, `robots.txt`, sitemaps, `wp-login.php`, `wp-admin`.
 
-## Pre-launch page styling
+## Styling
 
-While closed, the body gets the class `launch-gate-closed`. Themes can use it to hide cart, account or search in the header.
+While closed, visitors get the body class `launch-gate-closed`. Themes can use it to hide cart, account or search.
 
 ## Filters
 
