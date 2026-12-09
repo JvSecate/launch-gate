@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Launch Gate
  * Description: Closes the store with one switch. While closed, visitors see a chosen page; administrators keep full access and can buy. Also usable for temporary maintenance.
- * Version: 0.1.3
+ * Version: 0.1.4
  * Author: Jv Secate
  * Text Domain: launch-gate
  * Domain Path: /languages
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LAUNCH_GATE_VERSION', '0.1.3' );
+define( 'LAUNCH_GATE_VERSION', '0.1.4' );
 define( 'LAUNCH_GATE_OPTION', 'launch_gate' );
 
 /* ---------------------------------------------------------------------------
@@ -142,13 +142,26 @@ function launch_gate_page_id() {
 }
 
 /**
- * Requests that must keep working while closed (webhooks, REST, AJAX, robots, sitemaps).
+ * Requests that must keep working while closed: REST API, WooCommerce webhooks and AJAX
+ * (they answer on their own and never print store pages), plus the real robots.txt,
+ * favicon and sitemap files. The files are matched by path, not by query string, so
+ * "?robots=1" on a store URL does not open the store.
  */
 function launch_gate_request_is_exempt( $query_vars ) {
-	foreach ( array( 'rest_route', 'wc-api', 'wc-ajax', 'robots', 'sitemap', 'sitemap-stylesheet', 'favicon' ) as $key ) {
+	foreach ( array( 'rest_route', 'wc-api', 'wc-ajax' ) as $key ) {
 		if ( ! empty( $query_vars[ $key ] ) || isset( $_GET[ $key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return true;
 		}
+	}
+
+	$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) wp_unslash( $_SERVER['REQUEST_URI'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
+	$base = rtrim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+	if ( '' !== $base && 0 === strpos( $path, $base . '/' ) ) {
+		$path = substr( $path, strlen( $base ) );
+	}
+	if ( preg_match( '#^/(robots\.txt|favicon\.ico|wp-sitemap[^/]*\.(xml|xsl)|wp-json(/.*)?)$#', $path ) ) {
+		return true;
 	}
 
 	return (bool) apply_filters( 'launch_gate_request_is_exempt', false, $query_vars );

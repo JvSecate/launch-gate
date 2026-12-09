@@ -25,7 +25,7 @@ Closing the store turns on WooCommerce's "Coming soon" site visibility. Opening 
 
 ## Left open while closed
 
-REST API, `wc-api` (payment and ERP webhooks), `wc-ajax`, `robots.txt`, sitemaps, `wp-login.php`, `wp-admin`.
+REST API, `wc-api` (payment and ERP webhooks), `wc-ajax`, and the real `/robots.txt`, `/favicon.ico` and `/wp-sitemap*` files (matched by path only), `wp-login.php`, `wp-admin`.
 
 ## Styling
 
