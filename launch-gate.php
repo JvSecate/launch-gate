@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Launch Gate
  * Description: Closes the store with one switch. While closed, visitors see a chosen page; administrators keep full access and can buy. Also usable for temporary maintenance.
- * Version: 0.1.4
+ * Version: 0.1.5
  * Author: Jv Secate
  * Text Domain: launch-gate
  * Domain Path: /languages
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'LAUNCH_GATE_VERSION', '0.1.4' );
+define( 'LAUNCH_GATE_VERSION', '0.1.5' );
 define( 'LAUNCH_GATE_OPTION', 'launch_gate' );
 
 /* ---------------------------------------------------------------------------
@@ -36,9 +36,125 @@ function launch_gate_settings() {
 			'closed'         => 1,
 			'page_id'        => 0,
 			'blocked_notice' => '',
+			'preview_token'  => '',
 		)
 	);
 }
+
+/* ---------------------------------------------------------------------------
+ * Preview link
+ * ------------------------------------------------------------------------ */
+
+define( 'LAUNCH_GATE_PREVIEW_COOKIE', 'launch_gate_preview' );
+
+function launch_gate_preview_token() {
+	return (string) launch_gate_settings()['preview_token'];
+}
+
+function launch_gate_preview_url() {
+	$token = launch_gate_preview_token();
+
+	return '' === $token ? '' : add_query_arg( 'preview', rawurlencode( $token ), home_url( '/' ) );
+}
+
+function launch_gate_set_preview_token( $token ) {
+	$settings                  = launch_gate_settings();
+	$settings['preview_token'] = $token;
+	update_option( LAUNCH_GATE_OPTION, $settings );
+}
+
+/** Value stored in the visitor's cookie. It changes whenever the token changes. */
+function launch_gate_preview_cookie_value( $token ) {
+	return hash_hmac( 'sha256', 'launch-gate-preview|' . $token, wp_salt( 'auth' ) );
+}
+
+/** True when the visitor holds a cookie made from the current preview token. */
+function launch_gate_preview_active() {
+	$token = launch_gate_preview_token();
+	if ( '' === $token || empty( $_COOKIE[ LAUNCH_GATE_PREVIEW_COOKIE ] ) ) {
+		return false;
+	}
+
+	return hash_equals( launch_gate_preview_cookie_value( $token ), (string) wp_unslash( $_COOKIE[ LAUNCH_GATE_PREVIEW_COOKIE ] ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+}
+
+// Opening the secret link sets the session cookie and returns to the same address without the token.
+add_action(
+	'init',
+	function () {
+		if ( is_admin() || empty( $_GET['preview'] ) || ! is_string( $_GET['preview'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		$token = launch_gate_preview_token();
+		$given = sanitize_text_field( wp_unslash( $_GET['preview'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( '' === $token || ! hash_equals( $token, $given ) ) {
+			return;
+		}
+		$value = launch_gate_preview_cookie_value( $token );
+		setcookie(
+			LAUNCH_GATE_PREVIEW_COOKIE,
+			$value,
+			array(
+				'expires'  => 0,
+				'path'     => COOKIEPATH ? COOKIEPATH : '/',
+				'domain'   => COOKIE_DOMAIN,
+				'secure'   => is_ssl(),
+				'httponly' => true,
+				'samesite' => 'Lax',
+			)
+		);
+		$_COOKIE[ LAUNCH_GATE_PREVIEW_COOKIE ] = $value;
+		nocache_headers();
+		header( 'X-Robots-Tag: noindex, nofollow' );
+		wp_safe_redirect( remove_query_arg( 'preview' ) );
+		exit;
+	},
+	1
+);
+
+// Pages seen through the preview link are never cached or indexed.
+add_action(
+	'send_headers',
+	function () {
+		if ( launch_gate_is_closed() && launch_gate_preview_active() ) {
+			nocache_headers();
+			header( 'Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0' );
+			header( 'X-Robots-Tag: noindex, nofollow' );
+		}
+	},
+	0
+);
+
+add_filter(
+	'wp_robots',
+	function ( $robots ) {
+		if ( launch_gate_is_closed() && launch_gate_preview_active() ) {
+			$robots['noindex']  = true;
+			$robots['nofollow'] = true;
+			unset( $robots['index'], $robots['follow'] );
+		}
+
+		return $robots;
+	}
+);
+
+add_action(
+	'admin_post_launch_gate_preview',
+	function () {
+		check_admin_referer( 'launch_gate_preview' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'launch-gate' ), '', array( 'response' => 403 ) );
+		}
+		$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : '';
+		if ( 'generate' === $do ) {
+			launch_gate_set_preview_token( wp_generate_password( 32, false, false ) );
+		} elseif ( 'revoke' === $do ) {
+			launch_gate_set_preview_token( '' );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=launch-gate' ) );
+		exit;
+	}
+);
 
 function launch_gate_is_closed() {
 	return (bool) launch_gate_settings()['closed'];
@@ -48,6 +164,9 @@ function launch_gate_is_closed() {
  * Users who keep full access: administrators and shop managers by default.
  */
 function launch_gate_user_can_bypass() {
+	if ( launch_gate_preview_active() ) {
+		return true;
+	}
 	if ( ! is_user_logged_in() ) {
 		return false;
 	}
@@ -204,7 +323,7 @@ add_action(
 add_filter(
 	'woocommerce_coming_soon_exclude',
 	function ( $exclude ) {
-		return launch_gate_is_closed_for_visitor() ? true : $exclude;
+		return ( launch_gate_is_closed_for_visitor() || launch_gate_preview_active() ) ? true : $exclude;
 	}
 );
 
@@ -413,6 +532,7 @@ add_action(
 						'closed'         => $closed,
 						'page_id'        => isset( $input['page_id'] ) ? absint( $input['page_id'] ) : 0,
 						'blocked_notice' => isset( $input['blocked_notice'] ) ? sanitize_text_field( $input['blocked_notice'] ) : '',
+						'preview_token'  => isset( $input['preview_token'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', (string) $input['preview_token'] ) : launch_gate_preview_token(),
 					);
 				},
 			)
@@ -478,6 +598,35 @@ function launch_gate_render_settings() {
 			</table>
 			<?php submit_button(); ?>
 		</form>
+
+		<h2><?php esc_html_e( 'Preview link', 'launch-gate' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Anyone who opens this link, even without signing in, uses the store as if it were open until they close the browser: sign up, sign in, add to cart and buy. Everyone else keeps seeing the closed page. Orders made this way are real.', 'launch-gate' ); ?></p>
+		<?php $preview_url = launch_gate_preview_url(); ?>
+		<?php if ( '' !== $preview_url ) : ?>
+			<p>
+				<input type="text" class="large-text code" id="launch-gate-preview-url" readonly value="<?php echo esc_attr( $preview_url ); ?>" onfocus="this.select()">
+			</p>
+			<p>
+				<button type="button" class="button" onclick="var f=document.getElementById('launch-gate-preview-url');f.select();navigator.clipboard?navigator.clipboard.writeText(f.value):document.execCommand('copy');this.textContent=this.dataset.done;" data-done="<?php echo esc_attr__( 'Copied', 'launch-gate' ); ?>"><?php esc_html_e( 'Copy link', 'launch-gate' ); ?></button>
+			</p>
+		<?php else : ?>
+			<p><em><?php esc_html_e( 'No preview link is active.', 'launch-gate' ); ?></em></p>
+		<?php endif; ?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block;margin-right:8px">
+			<input type="hidden" name="action" value="launch_gate_preview">
+			<input type="hidden" name="do" value="generate">
+			<?php wp_nonce_field( 'launch_gate_preview' ); ?>
+			<?php submit_button( '' !== $preview_url ? __( 'Generate new link', 'launch-gate' ) : __( 'Generate link', 'launch-gate' ), 'secondary', 'submit', false ); ?>
+		</form>
+		<?php if ( '' !== $preview_url ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:inline-block">
+				<input type="hidden" name="action" value="launch_gate_preview">
+				<input type="hidden" name="do" value="revoke">
+				<?php wp_nonce_field( 'launch_gate_preview' ); ?>
+				<?php submit_button( __( 'Revoke link', 'launch-gate' ), 'delete', 'submit', false ); ?>
+			</form>
+			<p class="description"><?php esc_html_e( 'Generating a new link or revoking it ends every open preview session.', 'launch-gate' ); ?></p>
+		<?php endif; ?>
 	</div>
 	<?php
 }

@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Launch Gate 0.1.4\n"
+"Project-Id-Version: Launch Gate 0.1.5\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -54,3 +54,30 @@ msgstr "A loja está fechada por enquanto. Volte em breve."
 msgid "You are not allowed to do this."
 msgstr "Você não tem permissão para fazer isso."
 
+
+msgid "Preview link"
+msgstr "Link de pré-visualização"
+
+msgid "Anyone who opens this link, even without signing in, uses the store as if it were open until they close the browser: sign up, sign in, add to cart and buy. Everyone else keeps seeing the closed page. Orders made this way are real."
+msgstr "Quem abrir este link, mesmo sem entrar na conta, usa a loja como se estivesse aberta até fechar o navegador: cadastrar, entrar, adicionar ao carrinho e comprar. Todos os outros continuam vendo a página de loja fechada. Os pedidos feitos assim são reais."
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Copy link"
+msgstr "Copiar link"
+
+msgid "No preview link is active."
+msgstr "Nenhum link de pré-visualização ativo."
+
+msgid "Generate new link"
+msgstr "Gerar novo link"
+
+msgid "Generate link"
+msgstr "Gerar link"
+
+msgid "Revoke link"
+msgstr "Revogar link"
+
+msgid "Generating a new link or revoking it ends every open preview session."
+msgstr "Gerar um novo link ou revogá-lo encerra todas as sessões de pré-visualização abertas."

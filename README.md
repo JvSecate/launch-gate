@@ -15,6 +15,12 @@ The store is **closed by default**, also on a fresh install, until someone opens
 - WooCommerce > Launch Gate (or Settings > Launch Gate without WooCommerce).
 - Admin bar: "Store open / Store closed" with a quick switch.
 
+## Preview link
+
+In the settings, "Generate link" creates `https://your-site/?preview=TOKEN`. A visitor who opens it (no sign-in needed) gets a session cookie and uses the store as if it were open: sign up, sign in, cart, checkout. Everyone else keeps seeing the closed page. "Generate new link" or "Revoke link" ends every open preview session. Orders are real.
+
+Pages served with the preview cookie are sent `no-store` and `noindex`. If a CDN caches HTML ("Cache Everything"), add a bypass rule for the cookie `launch_gate_preview`.
+
 ## Closed page
 
 By default the published page with the slug `loja-fechada` or `store-closed`. Pick another page in the settings. If none exists, a simple built-in message is shown.
